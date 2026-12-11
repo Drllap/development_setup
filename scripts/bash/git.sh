@@ -3,10 +3,21 @@
 function wtf {
 
   local -a repos
-  mapfile -t repos < "$(dirname "${BASH_SOURCE[0]}")/git-repos.txt"
+  local -a all_repos
+  mapfile -t all_repos < "$(dirname "${BASH_SOURCE[0]}")/git-repos.txt"
+
+  local repo
+  for repo in "${all_repos[@]}"; do
+    [[ $repo =~ ^[[:space:]]*(#|$) ]] && continue
+    if git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+      repos+=("$repo")
+    else
+      echo "wtf: not a git repo, skipping: $repo" >&2
+    fi
+  done
 
   function run_fzf {
-    local prefix_to_remove="^/home/palli/dev/"
+    local prefix_to_remove="$HOME/dev/"
     local preview_window='right:45%:wrap'
 
     if [[ ${COLUMNS:-0} -lt 180 ]]; then
@@ -23,11 +34,17 @@ function wtf {
             /^worktree / {
               if (path != "") {
                 display = path
-                sub(prefix_to_remove, "", display)
+                if (index(display, prefix_to_remove) == 1)
+                  display = substr(display, length(prefix_to_remove) + 1)
                 print path "\t" display "\t" branch
               }
               path = substr($0, 10)
               branch = ""
+              next
+            }
+
+            /^detached$/ {
+              branch = "(detached)"
               next
             }
 
@@ -40,7 +57,8 @@ function wtf {
             END {
               if (path != "") {
                 display = path
-                sub(prefix_to_remove, "", display)
+                if (index(display, prefix_to_remove) == 1)
+                  display = substr(display, length(prefix_to_remove) + 1)
                 print path "\t" display "\t" branch
               }
             }
@@ -64,7 +82,7 @@ function wtf {
     | fzf --cycle \
         --delimiter=$'\t' \
         --with-nth=2,3 \
-        --preview 'wt={1}; 
+        --preview 'wt={1};
                    if [ -d "$wt/.git" ] || [ -f "$wt/.git" ]; then
                      git -C "$wt" -c color.status=always status --short --branch 2>/dev/null \
                        | (command -v bat >/dev/null && bat --paging=never --plain --language=diff || cat)
@@ -75,11 +93,13 @@ function wtf {
         --bind 'enter:become(echo {1})'
   }
 
-  local dest=$(run_fzf)
+  local dest
+  dest=$(run_fzf)
+  unset -f run_fzf
   if [[ -n $dest ]]; then
-    builtin cd "$dest";
+    builtin cd "$dest"
   else
-    echo "empty"
+    return 1
   fi
 }
 
