@@ -13,6 +13,7 @@ compile_commands.json
 .env
 clangd_cmd
 env_setup.vim
+worktree_env.vim
 __pycache__
-
+graphify-out/
 **/.claude/settings.local.json
